@@ -21,5 +21,5 @@ window.PALDOXSUV_CONFIG = {
 
   // Feature flag для входа по email (Magic Link через Supabase signInWithOtp).
   // Оставьте false, пока в Supabase не настроен SMTP (например, Gmail SMTP).
-  emailEnabled: false
+  emailEnabled: true
 };
