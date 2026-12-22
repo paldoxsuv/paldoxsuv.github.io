@@ -17,15 +17,22 @@ paldoxsuv-site/
 ├── config.js               # Публичная конфигурация Supabase (URL, publishable key, emailEnabled)
 ├── assets/
 │   └── hero-wasteland.jpg  # Оригинальный атмосферный арт
+├── supabase/
+│   └── migrations/
+│       └── 001_player_profiles.sql  # SQL-миграция таблицы player_profiles + строгий RLS
 ├── vendor/
 │   └── supabase-2.121.0.umd.js  # Зафиксированный self-hosted SDK @supabase/supabase-js@2.121.0
 ├── js/
 │   ├── auth-core.js        # Валидация конфига/email, Discord & Email auth, cooldown-таймер
+│   ├── profile-core.js     # Валидация и CRUD кабинета выжившего (player_profiles)
+│   ├── cabinet-ui.js       # Безопасный DOM-рендер личного кабинета
 │   ├── supabase-loader.js  # Загрузка локального pinned SDK
 │   ├── atmosphere.js       # Лёгкий canvas-слой тлеющих искр (учитывает reduced-motion)
 │   └── main.js             # Инициализация UI и обработчики входа/выхода
 ├── tests/
-│   └── auth-core.test.mjs  # Автотесты (node --test, без реальных рассылок)
+│   ├── auth-core.test.mjs      # 12 автотестов auth (node --test)
+│   ├── profile-core.test.mjs   # Автотесты кабинета, изоляции user_id и аудит SQL RLS
+│   └── cabinet-fixture.html    # Изолированный локальный стенд для визуального QA кабинета
 └── package.json
 ```
 
@@ -82,9 +89,16 @@ window.PALDOXSUV_CONFIG = {
   supabaseUrl: "https://<your-project-ref>.supabase.co",
   supabasePublishableKey: "sb_publishable_<your-public-key>",
   redirectTo: "", // можно оставить пустым или указать точный URL GitHub Pages
-  emailEnabled: false // переключите на true после настройки и проверки SMTP
+  emailEnabled: false, // переключите на true после настройки и проверки SMTP
+  profilesEnabled: false // переключите на true после применения supabase/migrations/001_player_profiles.sql
 };
 ```
+
+### Применение SQL-миграции личного кабинета (`player_profiles`)
+1. Проверьте файл `supabase/migrations/001_player_profiles.sql`.
+2. Примените его в вашем новом проекте Supabase (через SQL Editor или Supabase CLI).
+3. Таблица `public.player_profiles` создаётся с `ENABLE/FORCE ROW LEVEL SECURITY`, отзывом прав у `PUBLIC` и `anon`, правами `SELECT, INSERT, UPDATE` только для `authenticated`, политиками `auth.uid() = user_id` и без `SECURITY DEFINER`.
+4. После применения миграции переключите `profilesEnabled: true` в `config.js`.
 
 ### Безопасность
 - **Никогда** не вставляйте в `config.js` приватные ключи (`sb_secret_*`, `service_role`), SMTP-пароли или Discord Client Secret.

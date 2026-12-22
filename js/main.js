@@ -1,4 +1,6 @@
 import { createAuthController, validateSupabaseConfig } from "./auth-core.js";
+import { createProfileController } from "./profile-core.js";
+import { bindSurvivorCabinetUI } from "./cabinet-ui.js";
 import { loadSupabaseCreateClient } from "./supabase-loader.js";
 import { initAtmosphere } from "./atmosphere.js";
 
@@ -68,6 +70,7 @@ async function bootstrap() {
   const profileName = document.getElementById("profile-name");
   const profileMeta = document.getElementById("profile-meta");
   const signOutButton = document.getElementById("signout-btn");
+  const cabinetSection = document.getElementById("survivor-cabinet");
 
   const config = window.PALDOXSUV_CONFIG;
   const precheck = validateSupabaseConfig(config);
@@ -80,6 +83,20 @@ async function bootstrap() {
       createClient = null;
     }
   }
+
+  let authController = null;
+  let loadedCabinetUserId = null;
+
+  const profileController = createProfileController({
+    profilesEnabled: config?.profilesEnabled === true,
+    getClient: () => authController?.getClient() || null,
+    onStateChange: (profileState) => {
+      cabinetUI.render(profileState);
+    }
+  });
+
+  const cabinetUI = bindSurvivorCabinetUI(cabinetSection, profileController);
+  cabinetUI.render(profileController.getState());
 
   function renderState(state) {
     if (authPanel) {
@@ -157,6 +174,10 @@ async function bootstrap() {
       profileCard.hidden = !isSignedIn;
     }
 
+    if (cabinetSection) {
+      cabinetSection.hidden = !isSignedIn;
+    }
+
     if (isSignedIn && state.profile) {
       if (profileKicker) {
         profileKicker.textContent = state.profile.providerLabel || "Профиль";
@@ -168,6 +189,14 @@ async function bootstrap() {
       if (signOutButton) {
         signOutButton.disabled = isLoading;
       }
+
+      if (state.userId && loadedCabinetUserId !== state.userId) {
+        loadedCabinetUserId = state.userId;
+        void profileController.loadForUser(state.userId);
+      }
+    } else if (!isSignedIn && loadedCabinetUserId !== null) {
+      loadedCabinetUserId = null;
+      profileController.clearForSignOut();
     }
 
     if (feedbackBox) {
@@ -193,7 +222,7 @@ async function bootstrap() {
     }
   }
 
-  const controller = createAuthController({
+  authController = createAuthController({
     config,
     createClient,
     locationLike: window.location,
@@ -202,19 +231,21 @@ async function bootstrap() {
   });
 
   loginButton?.addEventListener("click", () => {
-    void controller.signInWithDiscord();
+    void authController.signInWithDiscord();
   });
 
   emailForm?.addEventListener("submit", (event) => {
     event.preventDefault();
-    void controller.signInWithEmail(emailInput?.value || "");
+    void authController.signInWithEmail(emailInput?.value || "");
   });
 
   signOutButton?.addEventListener("click", () => {
-    void controller.signOut();
+    loadedCabinetUserId = null;
+    profileController.clearForSignOut();
+    void authController.signOut();
   });
 
-  await controller.init();
+  await authController.init();
 }
 
 void bootstrap();

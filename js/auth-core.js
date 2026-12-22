@@ -361,6 +361,7 @@ export function createAuthController(deps) {
 
   let currentState = {
     status: "loading",
+    userId: null,
     profile: null,
     message: "",
     error: null,
@@ -462,6 +463,7 @@ export function createAuthController(deps) {
       } else if (data && data.session && data.session.user) {
         emit({
           status: "signed-in",
+          userId: typeof data.session.user.id === "string" ? data.session.user.id : null,
           profile: extractUserProfile(data.session.user),
           message: "Сессия активна",
           error: null
@@ -469,6 +471,7 @@ export function createAuthController(deps) {
       } else {
         emit({
           status: urlError ? "error" : "signed-out",
+          userId: null,
           profile: null,
           message: "",
           error: urlError,
@@ -485,6 +488,7 @@ export function createAuthController(deps) {
           stopCooldown();
           emit({
             status: "signed-in",
+            userId: typeof session.user.id === "string" ? session.user.id : null,
             profile: extractUserProfile(session.user),
             message: "Сессия активна",
             error: null,
@@ -493,6 +497,7 @@ export function createAuthController(deps) {
         } else if (event === "SIGNED_OUT") {
           emit({
             status: "signed-out",
+            userId: null,
             profile: null,
             message: "",
             error: null,
@@ -660,6 +665,7 @@ export function createAuthController(deps) {
 
       emit({
         status: "signed-out",
+        userId: null,
         profile: null,
         message: "",
         error: null
@@ -689,6 +695,7 @@ export function createAuthController(deps) {
     signInWithEmail,
     signOut,
     destroy,
+    getClient: () => client,
     getState: () => ({ ...currentState })
   };
 }

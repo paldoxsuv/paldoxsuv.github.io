@@ -174,6 +174,134 @@
           </div>
         </section>
 
+        <section
+          id="survivor-cabinet"
+          class="cabinet-card"
+          aria-labelledby="cabinet-heading"
+          data-cabinet-status="disabled"
+          hidden
+        >
+          <div class="cabinet-header">
+            <div>
+              <p class="cabinet-kicker">Приватная карточка</p>
+              <h2 id="cabinet-heading" class="cabinet-title">Кабинет выжившего</h2>
+            </div>
+            <span id="cabinet-status-tag" class="cabinet-status-tag" data-status="disabled">
+              Ожидает миграцию
+            </span>
+          </div>
+
+          <form id="cabinet-form" class="cabinet-form" novalidate>
+            <div class="cabinet-grid">
+              <div class="cabinet-field">
+                <label class="cabinet-label" for="cabinet-callsign">Позывной</label>
+                <input
+                  id="cabinet-callsign"
+                  name="callsign"
+                  type="text"
+                  class="cabinet-input"
+                  placeholder="Например, Ghost_07"
+                  maxlength="24"
+                  autocomplete="nickname"
+                />
+                <span class="cabinet-hint">2–24 символа, виден только вам</span>
+              </div>
+
+              <div class="cabinet-field">
+                <label class="cabinet-label" for="cabinet-roblox">
+                  Roblox username
+                  <span class="cabinet-badge">необязательный · не проверен</span>
+                </label>
+                <input
+                  id="cabinet-roblox"
+                  name="roblox_username"
+                  type="text"
+                  class="cabinet-input"
+                  placeholder="RobloxPlayer_1"
+                  maxlength="20"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <span class="cabinet-hint">3–20 латинских букв, цифр или _</span>
+              </div>
+
+              <div class="cabinet-field">
+                <label class="cabinet-label" for="cabinet-language">Язык предпочтений</label>
+                <select id="cabinet-language" name="preferred_language" class="cabinet-select">
+                  <option value="ru">Русский (RU)</option>
+                  <option value="en">English (EN)</option>
+                </select>
+              </div>
+
+              <div class="cabinet-field">
+                <label class="cabinet-label" for="cabinet-playstyle">Стиль игры</label>
+                <select id="cabinet-playstyle" name="playstyle" class="cabinet-select">
+                  <option value="solo">Соло (Solo)</option>
+                  <option value="team">Команда (Team)</option>
+                  <option value="explore">Разведка (Explore)</option>
+                  <option value="build">Строительство (Build)</option>
+                </select>
+              </div>
+
+              <div class="cabinet-field cabinet-field-full">
+                <label class="cabinet-label" for="cabinet-region">Регион игры</label>
+                <select id="cabinet-region" name="region" class="cabinet-select">
+                  <option value="europe">Europe</option>
+                  <option value="na">North America (NA)</option>
+                  <option value="asia">Asia</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+            </div>
+
+            <fieldset class="cabinet-checklist">
+              <legend class="cabinet-checklist-legend">
+                <span>Подготовка к раннему доступу</span>
+                <span id="cabinet-checklist-progress" class="cabinet-progress">0 / 4</span>
+              </legend>
+
+              <label class="cabinet-check">
+                <input id="prep-callsign-set" type="checkbox" />
+                <span>Выбрать позывной выжившего</span>
+              </label>
+
+              <label class="cabinet-check">
+                <input id="prep-roblox-added" type="checkbox" />
+                <span>Указать свой Roblox username (по желанию)</span>
+              </label>
+
+              <label class="cabinet-check">
+                <input id="prep-style-chosen" type="checkbox" />
+                <span>Определить стиль игры и регион</span>
+              </label>
+
+              <label class="cabinet-check">
+                <input id="prep-privacy-reviewed" type="checkbox" />
+                <span>Ознакомиться с разделом конфиденциальности</span>
+              </label>
+            </fieldset>
+
+            <div class="cabinet-actions">
+              <button id="cabinet-save-btn" type="submit" class="cabinet-btn-save">
+                Сохранить
+              </button>
+              <button id="cabinet-reset-btn" type="button" class="cabinet-btn-reset" disabled>
+                Сбросить
+              </button>
+              <span id="cabinet-updated-at" class="cabinet-updated" hidden></span>
+            </div>
+
+            <p
+              id="cabinet-feedback"
+              class="cabinet-feedback"
+              data-tone="neutral"
+              role="status"
+              aria-live="polite"
+              hidden
+            ></p>
+          </form>
+        </section>
+
         <section class="pillars" aria-label="Особенности мира Paldoxsuv">
           <div class="pillar">
             <span class="pillar-index">01</span>
@@ -206,9 +334,11 @@
           <summary class="privacy-summary">Конфиденциальность</summary>
           <p class="privacy-body">
             Вход выполняется напрямую через Supabase Auth: по Discord OAuth (PKCE)
-            или одноразовой ссылке на email (Magic Link). Сайт читает только базовые
-            публичные поля профиля Discord (имя, тег и URL аватара) либо ваш email
-            исключительно для авторизации и отображения сессии. Приватные токены,
+            или одноразовой ссылке на email (Magic Link). Сайт читает базовые публичные
+            поля профиля Discord (имя, тег и URL аватара) либо ваш email для сессии.
+            Настройки кабинета выжившего (позывной, необязательный непроверенный Roblox
+            username, предпочтения и чеклист) хранятся приватно в вашей записи Supabase
+            с политикой RLS (доступ только владельцу аккаунта). Приватные токены,
             SMTP-данные и секреты не хранятся во фронтенде; завершить сессию можно в
             любой момент кнопкой «Выйти».
           </p>
