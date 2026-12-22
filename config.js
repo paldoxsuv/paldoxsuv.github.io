@@ -3,9 +3,9 @@
  *
  * БЕЗОПАСНОСТЬ:
  * - Здесь хранятся ТОЛЬКО публичные параметры клиента (Project URL и Publishable/Anon key).
- * - НИКОГДА не вставляйте сюда service_role / sb_secret_* ключ или Discord Client Secret.
+ * - НИКОГДА не вставляйте сюда service_role / sb_secret_* ключ, SMTP-пароли или Discord Client Secret.
  * - Пока значения остаются placeholder-заглушками, сайт работает в режиме «не настроено»
- *   и не симулирует авторизацию.
+ *   и не симулирует авторизацию или отправку писем.
  */
 window.PALDOXSUV_CONFIG = {
   // URL проекта Supabase из Dashboard -> Project Settings -> Data API
@@ -14,7 +14,12 @@ window.PALDOXSUV_CONFIG = {
   // Публичный ключ из Dashboard -> Project Settings -> API Keys (Publishable key или legacy anon key)
   supabasePublishableKey: "sb_publishable_JQ7uOXMGGfPG6ofBJ0u3_Q__u8g9_hY",
 
-  // Необязательно: явный URL возврата после OAuth (например, "https://<user>.github.io/<repo>/").
+  // Необязательно: точный URL возврата после OAuth и Email Magic Link
+  // (например, "https://<user>.github.io/<repo>/").
   // Если оставить пустым, используется текущий URL страницы без query/hash.
-  redirectTo: ""
+  redirectTo: "",
+
+  // Feature flag для входа по email (Magic Link через Supabase signInWithOtp).
+  // Оставьте false, пока в Supabase не настроен SMTP (например, Gmail SMTP).
+  emailEnabled: false
 };

@@ -115,11 +115,45 @@
               <span id="discord-login-label">Проверка…</span>
             </button>
 
+            <div id="email-auth-section" class="email-auth-section" data-email-state="disabled">
+              <div class="auth-divider" aria-hidden="true">
+                <span>или по email</span>
+              </div>
+
+              <form id="email-auth-form" class="email-form" novalidate>
+                <label class="sr-only" for="email-input">Email для ссылки входа</label>
+                <input
+                  id="email-input"
+                  name="email"
+                  type="email"
+                  class="email-input"
+                  placeholder="you@example.com"
+                  autocomplete="email"
+                  inputmode="email"
+                  spellcheck="false"
+                  disabled
+                  required
+                />
+                <button id="email-submit-btn" type="submit" class="email-submit" disabled>
+                  Ссылка
+                </button>
+              </form>
+
+              <p
+                id="email-feedback"
+                class="email-feedback"
+                data-tone="muted"
+                role="status"
+                aria-live="polite"
+                hidden
+              ></p>
+            </div>
+
             <div id="profile-card" class="profile-card" hidden>
               <div class="profile-identity">
                 <div id="profile-avatar" class="profile-avatar" aria-hidden="true"></div>
                 <div class="profile-text">
-                  <p class="profile-kicker">Профиль Discord</p>
+                  <p id="profile-kicker" class="profile-kicker">Профиль Discord</p>
                   <p id="profile-name" class="profile-name"></p>
                   <p id="profile-meta" class="profile-meta"></p>
                 </div>
@@ -159,7 +193,7 @@
             <span class="pillar-index">03</span>
             <h2 class="pillar-title">Единый аккаунт</h2>
             <p class="pillar-desc">
-              Авторизация через Discord OAuth на базе Supabase Auth.
+              Вход через Discord OAuth или email magic-link на базе Supabase Auth.
             </p>
           </div>
         </section>
@@ -171,11 +205,12 @@
         <details class="privacy-disclosure">
           <summary class="privacy-summary">Конфиденциальность</summary>
           <p class="privacy-body">
-            Вход выполняется напрямую через Supabase Auth и Discord OAuth (PKCE).
-            Сайт читает только базовые публичные поля вашего профиля Discord (имя,
-            тег и URL аватара) для отображения сессии. Приватные токены и секреты
-            клиента не хранятся во фронтенде; завершить сессию можно в любой момент
-            кнопкой «Выйти».
+            Вход выполняется напрямую через Supabase Auth: по Discord OAuth (PKCE)
+            или одноразовой ссылке на email (Magic Link). Сайт читает только базовые
+            публичные поля профиля Discord (имя, тег и URL аватара) либо ваш email
+            исключительно для авторизации и отображения сессии. Приватные токены,
+            SMTP-данные и секреты не хранятся во фронтенде; завершить сессию можно в
+            любой момент кнопкой «Выйти».
           </p>
         </details>
       </footer>

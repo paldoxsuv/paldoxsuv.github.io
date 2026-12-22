@@ -1,25 +1,31 @@
-# Paldoxsuv — Promo Site & Discord Auth (Supabase)
+# Paldoxsuv — Promo Site, Discord OAuth & Email Magic Link (Supabase)
 
-Статический сайт survival-проекта **Paldoxsuv**, готовый к публикации в корне **GitHub Pages**, с авторизацией через **Supabase Auth (Discord OAuth2, PKCE)**.
+Статический сайт survival-проекта **Paldoxsuv**, готовый к публикации в корне **GitHub Pages**, с авторизацией через **Supabase Auth**:
+- **Discord OAuth2 (PKCE)** — основной вход;
+- **Email Magic Link (`signInWithOtp`)** — компактная форма с feature flag `emailEnabled` и таймером от повторной отправки (60 с).
+
+SDK `@supabase/supabase-js` зафиксирован на проверенной версии **`2.121.0`** и хостится локально в `vendor/supabase-2.121.0.umd.js` (SHA-256: `4ec3b7e87b1e41c3b11e62ff3a5a066bb8f35cc18a9f06ea97e03ed58952b782`) — без динамического `@2` и без внешней CDN-зависимости в рантайме.
 
 ## Структура проекта
 
 ```text
 paldoxsuv-site/
 ├── .nojekyll               # Отключает Jekyll на GitHub Pages
-├── index.html              # Промо-страница и панель аккаунта
+├── index.html              # Промо-страница и панель аккаунта (Discord + Email)
 ├── styles.css              # Тёмная фиолетово-сливовая тема, адаптив desktop/mobile
 ├── favicon.svg             # Оригинальная эмблема Paldoxsuv
-├── config.js               # Публичная конфигурация Supabase (URL + publishable key)
+├── config.js               # Публичная конфигурация Supabase (URL, publishable key, emailEnabled)
 ├── assets/
 │   └── hero-wasteland.jpg  # Оригинальный атмосферный арт
+├── vendor/
+│   └── supabase-2.121.0.umd.js  # Зафиксированный self-hosted SDK @supabase/supabase-js@2.121.0
 ├── js/
-│   ├── auth-core.js        # Валидация конфига, безопасный профиль Discord, state machine
-│   ├── supabase-loader.js  # Загрузка @supabase/supabase-js@2 с jsDelivr CDN
+│   ├── auth-core.js        # Валидация конфига/email, Discord & Email auth, cooldown-таймер
+│   ├── supabase-loader.js  # Загрузка локального pinned SDK
 │   ├── atmosphere.js       # Лёгкий canvas-слой тлеющих искр (учитывает reduced-motion)
 │   └── main.js             # Инициализация UI и обработчики входа/выхода
 ├── tests/
-│   └── auth-core.test.mjs  # Автотесты (node --test)
+│   └── auth-core.test.mjs  # Автотесты (node --test, без реальных рассылок)
 └── package.json
 ```
 
@@ -64,21 +70,27 @@ paldoxsuv-site/
 
 ---
 
-## 3. Заполнение `config.js`
+## 3. Настройка Email Magic Link (Gmail SMTP) и `config.js`
 
-Откройте `config.js` и подставьте **только публичные** параметры:
+1. В Supabase Dashboard откройте **Project Settings → Authentication → SMTP Settings** и подключите ваш SMTP (например, Gmail SMTP с App Password).
+2. В **Authentication → Email Templates → Magic Link** убедитесь, что используется `{{ .ConfirmationURL }}` (ссылка для входа).
+3. В **Authentication → URL Configuration → Redirect URLs** убедитесь, что добавлен точный URL вашего сайта (он передаётся в `emailRedirectTo`).
+4. Откройте `config.js` и подставьте **только публичные** параметры:
 
 ```js
 window.PALDOXSUV_CONFIG = {
   supabaseUrl: "https://<your-project-ref>.supabase.co",
   supabasePublishableKey: "sb_publishable_<your-public-key>",
-  redirectTo: "" // можно оставить пустым или указать точный URL GitHub Pages
+  redirectTo: "", // можно оставить пустым или указать точный URL GitHub Pages
+  emailEnabled: false // переключите на true после настройки и проверки SMTP
 };
 ```
 
 ### Безопасность
-- **Никогда** не вставляйте в `config.js` приватные ключи (`sb_secret_*`, `service_role`) или Discord Client Secret.
-- Пока в `config.js` стоят placeholder-значения, сайт автоматически переходит в состояние **«Auth не настроен»** и **не симулирует** вход.
+- **Никогда** не вставляйте в `config.js` приватные ключи (`sb_secret_*`, `service_role`), SMTP-пароли или Discord Client Secret.
+- Пока в `config.js` стоят placeholder-значения, сайт автоматически переходит в состояние **«Auth не настроен»** и **не симулирует** вход или отправку писем.
+- Пока `emailEnabled: false`, форма входа по email заблокирована и не вызывает `signInWithOtp`.
+- После успешной отправки magic-link включается 60-секундный таймер от повторной отправки.
 - При обнаружении `sb_secret_` или `service_role` JWT клиент блокирует инициализацию с предупреждением.
 
 ---

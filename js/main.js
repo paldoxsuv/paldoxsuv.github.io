@@ -56,8 +56,14 @@ async function bootstrap() {
   const authPanel = document.getElementById("auth-panel");
   const loginButton = document.getElementById("discord-login-btn");
   const loginButtonLabel = document.getElementById("discord-login-label");
+  const emailSection = document.getElementById("email-auth-section");
+  const emailForm = document.getElementById("email-auth-form");
+  const emailInput = document.getElementById("email-input");
+  const emailSubmitButton = document.getElementById("email-submit-btn");
+  const emailFeedback = document.getElementById("email-feedback");
   const feedbackBox = document.getElementById("auth-feedback");
   const profileCard = document.getElementById("profile-card");
+  const profileKicker = document.getElementById("profile-kicker");
   const profileAvatar = document.getElementById("profile-avatar");
   const profileName = document.getElementById("profile-name");
   const profileMeta = document.getElementById("profile-meta");
@@ -92,11 +98,59 @@ async function bootstrap() {
     }
 
     if (loginButtonLabel) {
-      if (isLoading) {
-        loginButtonLabel.textContent = state.message || "Подключение…";
+      loginButtonLabel.textContent = isLoading
+        ? state.message || "Подключение…"
+        : "Войти через Discord";
+    }
+
+    if (emailSection) {
+      emailSection.hidden = isSignedIn;
+      emailSection.dataset.emailState = state.emailStatus;
+    }
+
+    const emailUnavailable =
+      isUnconfigured || !state.emailEnabled || state.emailStatus === "disabled";
+    const emailSending = state.emailStatus === "sending";
+    const emailOnCooldown = state.emailCooldownRemaining > 0;
+
+    if (emailInput) {
+      emailInput.disabled = emailUnavailable || emailSending || isLoading;
+    }
+
+    if (emailSubmitButton) {
+      emailSubmitButton.disabled =
+        emailUnavailable || emailSending || emailOnCooldown || isLoading;
+      emailSubmitButton.setAttribute("aria-busy", String(emailSending));
+      if (emailSending) {
+        emailSubmitButton.textContent = "Отправка…";
+      } else if (emailOnCooldown) {
+        emailSubmitButton.textContent = `${state.emailCooldownRemaining} с`;
       } else {
-        loginButtonLabel.textContent = "Войти через Discord";
+        emailSubmitButton.textContent = "Ссылка";
       }
+    }
+
+    if (emailFeedback) {
+      let emailText = "";
+      let emailTone = "neutral";
+
+      if (state.emailError) {
+        emailText = state.emailError;
+        emailTone = "error";
+      } else if (state.emailStatus === "sent" && state.emailMessage) {
+        emailText = state.emailMessage;
+        emailTone = "success";
+      } else if (emailUnavailable && !isUnconfigured && state.emailMessage) {
+        emailText = state.emailMessage;
+        emailTone = "muted";
+      } else if (emailSending && state.emailMessage) {
+        emailText = state.emailMessage;
+        emailTone = "neutral";
+      }
+
+      emailFeedback.hidden = !emailText;
+      emailFeedback.dataset.tone = emailTone;
+      emailFeedback.textContent = emailText;
     }
 
     if (profileCard) {
@@ -104,6 +158,9 @@ async function bootstrap() {
     }
 
     if (isSignedIn && state.profile) {
+      if (profileKicker) {
+        profileKicker.textContent = state.profile.providerLabel || "Профиль";
+      }
       renderAvatar(profileAvatar, state.profile);
       profileName.textContent = state.profile.displayName;
       const metaParts = [state.profile.handle, state.profile.providerId].filter(Boolean);
@@ -146,6 +203,11 @@ async function bootstrap() {
 
   loginButton?.addEventListener("click", () => {
     void controller.signInWithDiscord();
+  });
+
+  emailForm?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void controller.signInWithEmail(emailInput?.value || "");
   });
 
   signOutButton?.addEventListener("click", () => {

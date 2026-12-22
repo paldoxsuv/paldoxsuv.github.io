@@ -1,9 +1,11 @@
 /**
  * Paldoxsuv Auth Core
- * Чистая логика валидации конфигурации, безопасного разбора профиля Discord
- * и управления состояниями Supabase Auth (PKCE OAuth).
+ * Чистая логика валидации конфигурации, безопасного разбора профиля (Discord / Email)
+ * и управления состояниями Supabase Auth (Discord OAuth PKCE + Email Magic Link OTP).
  * Не зависит от DOM и может тестироваться напрямую в Node.js.
  */
+
+export const EMAIL_COOLDOWN_SECONDS = 60;
 
 const ALLOWED_AVATAR_HOSTS = new Set([
   "cdn.discordapp.com",
@@ -18,6 +20,8 @@ const PLACEHOLDER_PATTERNS = [
   /PLACEHOLDER/i,
   /^<.+>$/
 ];
+
+const SIMPLE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /**
  * Проверяет, содержит ли строка placeholder-значение.
@@ -41,7 +45,6 @@ export function isLikelySecretKey(key) {
   const trimmed = key.trim();
   if (/^sb_secret_/i.test(trimmed)) return true;
 
-  // Проверка JWT payload на role: "service_role"
   const parts = trimmed.split(".");
   if (parts.length === 3) {
     try {
@@ -56,16 +59,39 @@ export function isLikelySecretKey(key) {
         return true;
       }
     } catch {
-      // Некорректный JWT игнорируется на этом шаге
+      // Некорректный JWT игнорируется
     }
   }
   return false;
 }
 
 /**
+ * Валидирует email-адрес перед отправкой magic-link.
+ * @param {unknown} rawEmail
+ * @returns {{ ok: boolean, email: string, message: string }}
+ */
+export function validateEmail(rawEmail) {
+  if (typeof rawEmail !== "string") {
+    return { ok: false, email: "", message: "Введите адрес электронной почты." };
+  }
+  const normalized = rawEmail.trim().toLowerCase();
+  if (!normalized) {
+    return { ok: false, email: "", message: "Введите адрес электронной почты." };
+  }
+  if (normalized.length > 254 || !SIMPLE_EMAIL_REGEX.test(normalized)) {
+    return {
+      ok: false,
+      email: normalized,
+      message: "Введите корректный адрес электронной почты."
+    };
+  }
+  return { ok: true, email: normalized, message: "" };
+}
+
+/**
  * Валидирует публичную конфигурацию Supabase из config.js.
  * @param {object | null | undefined} config
- * @returns {{ ok: boolean, reason: string, message: string, url?: string, key?: string, redirectTo?: string }}
+ * @returns {{ ok: boolean, reason: string, message: string, url?: string, key?: string, redirectTo?: string, emailEnabled?: boolean }}
  */
 export function validateSupabaseConfig(config) {
   if (!config || typeof config !== "object") {
@@ -150,12 +176,13 @@ export function validateSupabaseConfig(config) {
     message: "Конфигурация Supabase готова.",
     url: parsedUrl.origin + parsedUrl.pathname.replace(/\/+$/, ""),
     key: rawKey,
-    redirectTo
+    redirectTo,
+    emailEnabled: config.emailEnabled === true
   };
 }
 
 /**
- * Вычисляет безопасный redirectTo URL для GitHub Pages (включая подпуть /<repo>/) и localhost.
+ * Вычисляет точный redirectTo / emailRedirectTo URL для GitHub Pages (включая подпуть /<repo>/) и localhost.
  * @param {string | undefined} configuredRedirect
  * @param {{ origin?: string, pathname?: string } | undefined} locationLike
  * @returns {string}
@@ -168,7 +195,6 @@ export function resolveRedirectUrl(configuredRedirect, locationLike) {
     return "";
   }
   const pathname = locationLike.pathname || "/";
-  // Убираем index.html для чистого каноничного URL на GitHub Pages
   const cleanPath = pathname.endsWith("/index.html")
     ? pathname.slice(0, -"index.html".length)
     : pathname;
@@ -210,14 +236,39 @@ export function sanitizeDisplayText(value, maxLength = 48) {
 }
 
 /**
- * Извлекает безопасный публичный профиль пользователя Discord из Supabase session.user.
+ * Извлекает безопасный публичный профиль пользователя из Supabase session.user
+ * (поддерживает Discord OAuth и Email Magic Link).
  * @param {object | null | undefined} user
- * @returns {{ displayName: string, handle: string, avatarUrl: string | null, initials: string, providerId: string }}
+ * @returns {{ displayName: string, handle: string, avatarUrl: string | null, initials: string, providerId: string, providerLabel: string }}
  */
-export function extractDiscordProfile(user) {
+export function extractUserProfile(user) {
   const meta = (user && typeof user.user_metadata === "object" && user.user_metadata) || {};
+  const appMeta = (user && typeof user.app_metadata === "object" && user.app_metadata) || {};
   const customClaims =
     meta.custom_claims && typeof meta.custom_claims === "object" ? meta.custom_claims : {};
+
+  const provider = typeof appMeta.provider === "string" ? appMeta.provider.toLowerCase() : "";
+  const hasDiscordMeta = Boolean(
+    customClaims.global_name || meta.preferred_username || meta.provider_id || meta.avatar_url
+  );
+  const isEmailOnly = provider === "email" || (!hasDiscordMeta && typeof user?.email === "string");
+
+  if (isEmailOnly) {
+    const safeEmail = sanitizeDisplayText(user?.email || "", 64);
+    const localPart = safeEmail.includes("@") ? safeEmail.split("@")[0] : safeEmail;
+    const displayName = sanitizeDisplayText(meta.full_name || meta.name || safeEmail, 48) || "Выживший";
+    const initialsSource = (localPart || displayName).replace(/[^A-Za-zА-Яа-яЁё0-9]/g, "");
+    const initials = (initialsSource.slice(0, 2) || "PX").toUpperCase();
+
+    return {
+      displayName,
+      handle: "",
+      avatarUrl: null,
+      initials,
+      providerId: "Email Magic Link",
+      providerLabel: "Аккаунт Email"
+    };
+  }
 
   const displayName =
     sanitizeDisplayText(customClaims.global_name, 48) ||
@@ -245,12 +296,16 @@ export function extractDiscordProfile(user) {
     handle,
     avatarUrl,
     initials,
-    providerId
+    providerId,
+    providerLabel: "Профиль Discord"
   };
 }
 
+/** Обратная совместимость со старым именем функции. */
+export const extractDiscordProfile = extractUserProfile;
+
 /**
- * Читает OAuth ошибку из URL (если пользователь отменил вход или провайдер вернул ошибку).
+ * Читает OAuth / Magic-Link ошибку из URL.
  * @param {string} search
  * @param {string} hash
  * @returns {string | null}
@@ -267,38 +322,86 @@ export function parseOAuthErrorFromUrl(search = "", hash = "") {
   if (!errorCode && !errorDesc) return null;
 
   if (errorCode === "access_denied") {
-    return "Вход через Discord был отменён.";
+    return "Вход был отменён или ссылка истекла.";
   }
 
-  return sanitizeDisplayText(errorDesc || errorCode, 160) || "Не удалось завершить вход через Discord.";
+  return sanitizeDisplayText(errorDesc || errorCode, 160) || "Не удалось завершить вход.";
 }
 
 /**
- * Контроллер авторизации, инкапсулирующий состояния и взаимодействие с Supabase client.
+ * Контроллер авторизации: Discord OAuth (PKCE) + Email Magic Link (OTP с feature flag и cooldown).
  * @param {{
  *   config: object,
  *   createClient?: (url: string, key: string, options: object) => object,
  *   locationLike?: { origin?: string, pathname?: string, search?: string, hash?: string },
  *   onStateChange: (state: object) => void,
- *   onCleanUrl?: () => void
+ *   onCleanUrl?: () => void,
+ *   cooldownSeconds?: number,
+ *   setIntervalFn?: typeof setInterval,
+ *   clearIntervalFn?: typeof clearInterval
  * }} deps
  */
 export function createAuthController(deps) {
-  const { config, createClient, locationLike, onStateChange, onCleanUrl } = deps;
+  const {
+    config,
+    createClient,
+    locationLike,
+    onStateChange,
+    onCleanUrl,
+    cooldownSeconds = EMAIL_COOLDOWN_SECONDS,
+    setIntervalFn = globalThis.setInterval?.bind(globalThis),
+    clearIntervalFn = globalThis.clearInterval?.bind(globalThis)
+  } = deps;
 
   let client = null;
   let subscription = null;
+  let cooldownTimer = null;
+
+  const emailFeatureFlag = config?.emailEnabled === true;
+
   let currentState = {
     status: "loading",
     profile: null,
     message: "",
     error: null,
-    configReason: null
+    configReason: null,
+    emailEnabled: emailFeatureFlag,
+    emailStatus: emailFeatureFlag ? "idle" : "disabled",
+    emailMessage: emailFeatureFlag ? "" : "Вход по email отключён до настройки SMTP.",
+    emailError: null,
+    emailCooldownRemaining: 0
   };
 
   function emit(patch) {
     currentState = { ...currentState, ...patch };
     onStateChange({ ...currentState });
+  }
+
+  function stopCooldown() {
+    if (cooldownTimer !== null && typeof clearIntervalFn === "function") {
+      clearIntervalFn(cooldownTimer);
+      cooldownTimer = null;
+    }
+  }
+
+  function startCooldown() {
+    stopCooldown();
+    if (!Number.isFinite(cooldownSeconds) || cooldownSeconds <= 0) {
+      emit({ emailCooldownRemaining: 0 });
+      return;
+    }
+
+    emit({ emailCooldownRemaining: cooldownSeconds });
+
+    if (typeof setIntervalFn !== "function") return;
+
+    cooldownTimer = setIntervalFn(() => {
+      const next = Math.max(0, currentState.emailCooldownRemaining - 1);
+      if (next <= 0) {
+        stopCooldown();
+      }
+      emit({ emailCooldownRemaining: next });
+    }, 1000);
   }
 
   async function init() {
@@ -311,7 +414,12 @@ export function createAuthController(deps) {
         profile: null,
         message: validation.message,
         error: validation.reason === "secret_key_detected" ? validation.message : null,
-        configReason: validation.reason
+        configReason: validation.reason,
+        emailStatus: "disabled",
+        emailMessage: emailFeatureFlag
+          ? "Вход по email станет доступен после настройки Supabase в config.js."
+          : "Вход по email отключён до настройки SMTP.",
+        emailError: null
       });
       return currentState;
     }
@@ -321,8 +429,9 @@ export function createAuthController(deps) {
         status: "error",
         profile: null,
         message: "",
-        error: "Не удалось загрузить клиент Supabase Auth. Проверьте подключение к сети.",
-        configReason: "sdk_unavailable"
+        error: "Не удалось загрузить локальный клиент Supabase Auth.",
+        configReason: "sdk_unavailable",
+        emailStatus: "disabled"
       });
       return currentState;
     }
@@ -353,7 +462,7 @@ export function createAuthController(deps) {
       } else if (data && data.session && data.session.user) {
         emit({
           status: "signed-in",
-          profile: extractDiscordProfile(data.session.user),
+          profile: extractUserProfile(data.session.user),
           message: "Сессия активна",
           error: null
         });
@@ -362,7 +471,9 @@ export function createAuthController(deps) {
           status: urlError ? "error" : "signed-out",
           profile: null,
           message: "",
-          error: urlError
+          error: urlError,
+          emailStatus: emailFeatureFlag ? "idle" : "disabled",
+          emailMessage: emailFeatureFlag ? "" : "Вход по email отключён до настройки SMTP."
         });
       }
 
@@ -371,18 +482,23 @@ export function createAuthController(deps) {
           if (event === "SIGNED_IN" && typeof onCleanUrl === "function") {
             onCleanUrl();
           }
+          stopCooldown();
           emit({
             status: "signed-in",
-            profile: extractDiscordProfile(session.user),
+            profile: extractUserProfile(session.user),
             message: "Сессия активна",
-            error: null
+            error: null,
+            emailCooldownRemaining: 0
           });
         } else if (event === "SIGNED_OUT") {
           emit({
             status: "signed-out",
             profile: null,
             message: "",
-            error: null
+            error: null,
+            emailStatus: emailFeatureFlag ? "idle" : "disabled",
+            emailMessage: emailFeatureFlag ? "" : "Вход по email отключён до настройки SMTP.",
+            emailError: null
           });
         }
       });
@@ -444,6 +560,86 @@ export function createAuthController(deps) {
     }
   }
 
+  async function signInWithEmail(rawEmail) {
+    if (currentState.status === "unconfigured" || !client) {
+      emit({
+        emailStatus: "disabled",
+        emailError: null,
+        emailMessage: "Supabase Auth не настроен в config.js."
+      });
+      return { ok: false, reason: "unconfigured" };
+    }
+
+    if (!emailFeatureFlag) {
+      emit({
+        emailStatus: "disabled",
+        emailError: null,
+        emailMessage: "Вход по email отключён до настройки SMTP."
+      });
+      return { ok: false, reason: "email_disabled" };
+    }
+
+    if (currentState.emailCooldownRemaining > 0) {
+      return {
+        ok: false,
+        reason: "cooldown",
+        remaining: currentState.emailCooldownRemaining
+      };
+    }
+
+    const emailCheck = validateEmail(rawEmail);
+    if (!emailCheck.ok) {
+      emit({
+        emailStatus: "error",
+        emailError: emailCheck.message,
+        emailMessage: ""
+      });
+      return { ok: false, reason: "invalid_email" };
+    }
+
+    emit({
+      emailStatus: "sending",
+      emailError: null,
+      emailMessage: "Отправляем ссылку для входа…"
+    });
+
+    try {
+      const emailRedirectTo = resolveRedirectUrl(config?.redirectTo, locationLike);
+      const { error } = await client.auth.signInWithOtp({
+        email: emailCheck.email,
+        options: emailRedirectTo ? { emailRedirectTo } : {}
+      });
+
+      if (error) {
+        emit({
+          emailStatus: "error",
+          emailError:
+            sanitizeDisplayText(error.message, 160) ||
+            "Не удалось отправить ссылку на почту.",
+          emailMessage: ""
+        });
+        return { ok: false, reason: "otp_error", error };
+      }
+
+      emit({
+        emailStatus: "sent",
+        emailError: null,
+        emailMessage: `Ссылка отправлена на ${emailCheck.email}. Проверьте почту и «Спам».`
+      });
+      startCooldown();
+      return { ok: true, email: emailCheck.email };
+    } catch (err) {
+      emit({
+        emailStatus: "error",
+        emailError:
+          sanitizeDisplayText(err?.message, 160) ||
+          "Сбой при отправке magic-link через Supabase.",
+        emailMessage: ""
+      });
+      return { ok: false, reason: "exception", error: err };
+    }
+  }
+
   async function signOut() {
     if (!client) {
       return { ok: false, reason: "unconfigured" };
@@ -480,6 +676,7 @@ export function createAuthController(deps) {
   }
 
   function destroy() {
+    stopCooldown();
     if (subscription && typeof subscription.unsubscribe === "function") {
       subscription.unsubscribe();
       subscription = null;
@@ -489,6 +686,7 @@ export function createAuthController(deps) {
   return {
     init,
     signInWithDiscord,
+    signInWithEmail,
     signOut,
     destroy,
     getState: () => ({ ...currentState })

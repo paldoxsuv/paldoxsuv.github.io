@@ -1,18 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  validateEmail,
   validateSupabaseConfig,
   resolveRedirectUrl,
   sanitizeDiscordAvatarUrl,
   extractDiscordProfile,
+  extractUserProfile,
   parseOAuthErrorFromUrl,
   createAuthController
 } from "../js/auth-core.js";
 
+test("validateEmail accepts valid addresses and rejects invalid ones", () => {
+  assert.deepEqual(validateEmail("  Scout@Example.COM "), {
+    ok: true,
+    email: "scout@example.com",
+    message: ""
+  });
+  assert.equal(validateEmail("").ok, false);
+  assert.equal(validateEmail("not-an-email").ok, false);
+  assert.equal(validateEmail("user@domain").ok, false);
+  assert.equal(validateEmail("a b@example.com").ok, false);
+});
+
 test("validateSupabaseConfig rejects placeholder values and does not simulate login", () => {
   const res = validateSupabaseConfig({
     supabaseUrl: "https://YOUR-PROJECT-REF.supabase.co",
-    supabasePublishableKey: "sb_publishable_YOUR_PUBLISHABLE_KEY"
+    supabasePublishableKey: "sb_publishable_YOUR_PUBLISHABLE_KEY",
+    emailEnabled: false
   });
   assert.equal(res.ok, false);
   assert.equal(res.reason, "placeholder");
@@ -36,15 +51,17 @@ test("validateSupabaseConfig rejects sb_secret_ and service_role JWT keys", () =
   assert.equal(jwtSecretRes.reason, "secret_key_detected");
 });
 
-test("validateSupabaseConfig accepts valid HTTPS Supabase URL and publishable key", () => {
+test("validateSupabaseConfig accepts valid HTTPS Supabase URL, publishable key, and emailEnabled flag", () => {
   const res = validateSupabaseConfig({
     supabaseUrl: "https://paldoxsuvdemo.supabase.co/",
     supabasePublishableKey: "sb_publishable_abc1234567890",
-    redirectTo: "https://example.github.io/paldoxsuv-site/"
+    redirectTo: "https://example.github.io/paldoxsuv-site/",
+    emailEnabled: true
   });
   assert.equal(res.ok, true);
   assert.equal(res.url, "https://paldoxsuvdemo.supabase.co");
   assert.equal(res.key, "sb_publishable_abc1234567890");
+  assert.equal(res.emailEnabled, true);
 });
 
 test("resolveRedirectUrl preserves GitHub Pages subpath and strips index.html", () => {
@@ -75,8 +92,9 @@ test("sanitizeDiscordAvatarUrl allows only official Discord HTTPS hosts", () => 
   assert.equal(sanitizeDiscordAvatarUrl("https://evil.example/avatar.png"), null);
 });
 
-test("extractDiscordProfile safely parses Discord metadata and strips control chars", () => {
-  const profile = extractDiscordProfile({
+test("extractUserProfile parses Discord metadata and Email magic-link users safely", () => {
+  const discordProfile = extractDiscordProfile({
+    app_metadata: { provider: "discord" },
     user_metadata: {
       custom_claims: { global_name: "Night\u0007Raider" },
       preferred_username: "nightraider",
@@ -85,17 +103,29 @@ test("extractDiscordProfile safely parses Discord metadata and strips control ch
     }
   });
 
-  assert.equal(profile.displayName, "NightRaider");
-  assert.equal(profile.handle, "@nightraider");
-  assert.equal(profile.avatarUrl, "https://cdn.discordapp.com/avatars/999/hash.webp");
-  assert.equal(profile.initials, "NI");
-  assert.equal(profile.providerId, "ID ···5678");
+  assert.equal(discordProfile.displayName, "NightRaider");
+  assert.equal(discordProfile.handle, "@nightraider");
+  assert.equal(discordProfile.avatarUrl, "https://cdn.discordapp.com/avatars/999/hash.webp");
+  assert.equal(discordProfile.initials, "NI");
+  assert.equal(discordProfile.providerId, "ID ···5678");
+  assert.equal(discordProfile.providerLabel, "Профиль Discord");
+
+  const emailProfile = extractUserProfile({
+    email: "raider@example.com",
+    app_metadata: { provider: "email" },
+    user_metadata: {}
+  });
+  assert.equal(emailProfile.displayName, "raider@example.com");
+  assert.equal(emailProfile.avatarUrl, null);
+  assert.equal(emailProfile.initials, "RA");
+  assert.equal(emailProfile.providerId, "Email Magic Link");
+  assert.equal(emailProfile.providerLabel, "Аккаунт Email");
 });
 
 test("parseOAuthErrorFromUrl detects access_denied and generic errors", () => {
   assert.equal(
     parseOAuthErrorFromUrl("?error=access_denied&error_description=User+cancelled", ""),
-    "Вход через Discord был отменён."
+    "Вход был отменён или ссылка истекла."
   );
   assert.equal(
     parseOAuthErrorFromUrl("", "#error=server_error&error_description=OAuth+failed"),
@@ -104,31 +134,143 @@ test("parseOAuthErrorFromUrl detects access_denied and generic errors", () => {
   assert.equal(parseOAuthErrorFromUrl("", ""), null);
 });
 
-test("createAuthController stays unconfigured on placeholder keys and never simulates login", async () => {
-  const states = [];
+test("createAuthController stays unconfigured on placeholder keys and blocks Discord and Email", async () => {
   let createClientCalled = false;
 
   const controller = createAuthController({
     config: {
       supabaseUrl: "https://YOUR-PROJECT-REF.supabase.co",
-      supabasePublishableKey: "sb_publishable_YOUR_PUBLISHABLE_KEY"
+      supabasePublishableKey: "sb_publishable_YOUR_PUBLISHABLE_KEY",
+      emailEnabled: false
     },
     createClient: () => {
       createClientCalled = true;
       return {};
     },
     locationLike: { origin: "http://127.0.0.1:4173", pathname: "/" },
-    onStateChange: (s) => states.push(s)
+    onStateChange: () => {}
   });
 
   await controller.init();
   assert.equal(createClientCalled, false);
   assert.equal(controller.getState().status, "unconfigured");
 
-  const signInResult = await controller.signInWithDiscord();
-  assert.equal(signInResult.ok, false);
-  assert.equal(signInResult.reason, "unconfigured");
-  assert.equal(controller.getState().status, "unconfigured");
+  const discordRes = await controller.signInWithDiscord();
+  assert.equal(discordRes.ok, false);
+  assert.equal(discordRes.reason, "unconfigured");
+
+  const emailRes = await controller.signInWithEmail("test@example.com");
+  assert.equal(emailRes.ok, false);
+  assert.equal(emailRes.reason, "unconfigured");
+});
+
+test("createAuthController blocks signInWithEmail when emailEnabled is false (no OTP calls)", async () => {
+  let otpCalled = false;
+
+  const fakeClient = {
+    auth: {
+      async getSession() {
+        return { data: { session: null }, error: null };
+      },
+      onAuthStateChange() {
+        return { data: { subscription: { unsubscribe() {} } } };
+      },
+      async signInWithOtp() {
+        otpCalled = true;
+        return { data: {}, error: null };
+      }
+    }
+  };
+
+  const controller = createAuthController({
+    config: {
+      supabaseUrl: "https://paldoxsuvtest.supabase.co",
+      supabasePublishableKey: "sb_publishable_valid_test_key_123",
+      emailEnabled: false
+    },
+    createClient: () => fakeClient,
+    locationLike: { origin: "https://user.github.io", pathname: "/paldoxsuv-site/" },
+    onStateChange: () => {}
+  });
+
+  await controller.init();
+  assert.equal(controller.getState().emailStatus, "disabled");
+
+  const res = await controller.signInWithEmail("scout@example.com");
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, "email_disabled");
+  assert.equal(otpCalled, false);
+  controller.destroy();
+});
+
+test("createAuthController calls real signInWithOtp with exact emailRedirectTo and enforces cooldown", async () => {
+  let otpArgs = null;
+  let tickCallback = null;
+  let cleared = false;
+
+  const fakeClient = {
+    auth: {
+      async getSession() {
+        return { data: { session: null }, error: null };
+      },
+      onAuthStateChange() {
+        return { data: { subscription: { unsubscribe() {} } } };
+      },
+      async signInWithOtp(args) {
+        otpArgs = args;
+        return { data: {}, error: null };
+      }
+    }
+  };
+
+  const controller = createAuthController({
+    config: {
+      supabaseUrl: "https://paldoxsuvtest.supabase.co",
+      supabasePublishableKey: "sb_publishable_valid_test_key_123",
+      emailEnabled: true
+    },
+    createClient: () => fakeClient,
+    locationLike: { origin: "https://user.github.io", pathname: "/paldoxsuv-site/" },
+    onStateChange: () => {},
+    cooldownSeconds: 2,
+    setIntervalFn: (cb) => {
+      tickCallback = cb;
+      return 77;
+    },
+    clearIntervalFn: (id) => {
+      if (id === 77) cleared = true;
+    }
+  });
+
+  await controller.init();
+
+  const invalidRes = await controller.signInWithEmail("bad-email");
+  assert.equal(invalidRes.ok, false);
+  assert.equal(invalidRes.reason, "invalid_email");
+  assert.equal(otpArgs, null);
+
+  const sendRes = await controller.signInWithEmail("  Survivor@Example.com ");
+  assert.equal(sendRes.ok, true);
+  assert.deepEqual(otpArgs, {
+    email: "survivor@example.com",
+    options: { emailRedirectTo: "https://user.github.io/paldoxsuv-site/" }
+  });
+  assert.equal(controller.getState().emailStatus, "sent");
+  assert.equal(controller.getState().emailCooldownRemaining, 2);
+
+  // Повторная отправка во время таймера блокируется
+  const blockedRes = await controller.signInWithEmail("survivor@example.com");
+  assert.equal(blockedRes.ok, false);
+  assert.equal(blockedRes.reason, "cooldown");
+
+  // Симулируем 2 секунды тиков таймера
+  tickCallback();
+  assert.equal(controller.getState().emailCooldownRemaining, 1);
+  tickCallback();
+  assert.equal(controller.getState().emailCooldownRemaining, 0);
+  assert.equal(cleared, true);
+
+  controller.destroy();
 });
 
 test("createAuthController runs real signInWithOAuth({ provider: 'discord' }), session check, and signOut", async () => {
@@ -160,7 +302,8 @@ test("createAuthController runs real signInWithOAuth({ provider: 'discord' }), s
   const controller = createAuthController({
     config: {
       supabaseUrl: "https://paldoxsuvtest.supabase.co",
-      supabasePublishableKey: "sb_publishable_valid_test_key_123"
+      supabasePublishableKey: "sb_publishable_valid_test_key_123",
+      emailEnabled: false
     },
     createClient: () => fakeClient,
     locationLike: { origin: "https://user.github.io", pathname: "/paldoxsuv-site/" },
@@ -180,9 +323,9 @@ test("createAuthController runs real signInWithOAuth({ provider: 'discord' }), s
     options: { redirectTo: "https://user.github.io/paldoxsuv-site/" }
   });
 
-  // Имитируем реальный callback от Supabase onAuthStateChange
   authCallback("SIGNED_IN", {
     user: {
+      app_metadata: { provider: "discord" },
       user_metadata: {
         full_name: "WastelandScout",
         avatar_url: "https://cdn.discordapp.com/avatars/42/avatar.png",
