@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Paldoxsuv — суровая survival-игра в тёмной пустоши. Подключите аккаунт через Discord OAuth (Supabase Auth)."
+    />
+    <meta name="theme-color" content="#09060d" />
+    <title>Paldoxsuv — Survival</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="scene-backdrop" aria-hidden="true">
+      <img
+        src="./assets/hero-wasteland.jpg"
+        alt=""
+        class="scene-art"
+        fetchpriority="high"
+        decoding="async"
+      />
+      <div class="scene-vignette"></div>
+      <div class="scene-mist"></div>
+      <div class="scene-grain"></div>
+      <canvas id="atmosphere-canvas" class="scene-canvas"></canvas>
+    </div>
+
+    <div class="page-shell">
+      <header class="topbar">
+        <a href="./" class="brand" aria-label="Paldoxsuv — главная">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none">
+              <rect
+                x="2"
+                y="2"
+                width="60"
+                height="60"
+                rx="14"
+                fill="#14091f"
+                stroke="#6b21a8"
+                stroke-width="2.5"
+              />
+              <path
+                d="M21 49V15H35.5C42.2 15 46.5 19.1 46.5 25.3C46.5 31.5 42.2 35.6 35.5 35.6H27.8V49H21ZM27.8 29.8H34.9C38 29.8 39.8 28.1 39.8 25.3C39.8 22.5 38 20.8 34.9 20.8H27.8V29.8Z"
+                fill="#c084fc"
+              />
+            </svg>
+          </span>
+          <span class="brand-name">PALDOXSUV</span>
+        </a>
+
+        <div
+          id="auth-status-pill"
+          class="status-pill"
+          data-state="loading"
+          role="status"
+          aria-live="polite"
+        >
+          Проверка…
+        </div>
+      </header>
+
+      <main class="hero">
+        <section class="hero-content" aria-labelledby="hero-title">
+          <p class="eyebrow">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            SURVIVAL · ROBLOX · РАННИЙ ДОСТУП
+          </p>
+
+          <h1 id="hero-title" class="hero-title">PALDOXSUV</h1>
+
+          <p class="hero-lead">
+            Холодная пустошь, хвойный лес и ржавые индустриальные поселения.
+            Закрепите профиль выжившего через Discord до открытия серверов.
+          </p>
+
+          <div
+            id="auth-panel"
+            class="auth-panel"
+            data-auth-state="loading"
+            aria-label="Аккаунт Paldoxsuv"
+          >
+            <button
+              id="discord-login-btn"
+              type="button"
+              class="cta-primary"
+              disabled
+              aria-busy="true"
+            >
+              <span class="cta-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M12 3L19 7V12.2C19 16.4 16 20 12 21C8 20 5 16.4 5 12.2V7L12 3Z"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linejoin="round"
+                  />
+                  <path
+                    d="M9.5 12L11.2 13.7L14.8 10.1"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </span>
+              <span id="discord-login-label">Проверка…</span>
+            </button>
+
+            <div id="profile-card" class="profile-card" hidden>
+              <div class="profile-identity">
+                <div id="profile-avatar" class="profile-avatar" aria-hidden="true"></div>
+                <div class="profile-text">
+                  <p class="profile-kicker">Профиль Discord</p>
+                  <p id="profile-name" class="profile-name"></p>
+                  <p id="profile-meta" class="profile-meta"></p>
+                </div>
+              </div>
+              <button id="signout-btn" type="button" class="cta-signout">
+                Выйти
+              </button>
+            </div>
+
+            <p
+              id="auth-feedback"
+              class="auth-feedback"
+              data-tone="neutral"
+              role="status"
+              aria-live="polite"
+              hidden
+            ></p>
+          </div>
+        </section>
+
+        <section class="pillars" aria-label="Особенности мира Paldoxsuv">
+          <div class="pillar">
+            <span class="pillar-index">01</span>
+            <h2 class="pillar-title">Пустошь и лес</h2>
+            <p class="pillar-desc">
+              Добыча ресурсов, сумерки и борьба за контроль над сектором.
+            </p>
+          </div>
+          <div class="pillar">
+            <span class="pillar-index">02</span>
+            <h2 class="pillar-title">Индустриальные базы</h2>
+            <p class="pillar-desc">
+              Укрепления из металла и дерева, вышки наблюдения и ночные рейды.
+            </p>
+          </div>
+          <div class="pillar">
+            <span class="pillar-index">03</span>
+            <h2 class="pillar-title">Единый аккаунт</h2>
+            <p class="pillar-desc">
+              Авторизация через Discord OAuth на базе Supabase Auth.
+            </p>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <p class="footer-copy">© Paldoxsuv · Оригинальный проект</p>
+
+        <details class="privacy-disclosure">
+          <summary class="privacy-summary">Конфиденциальность</summary>
+          <p class="privacy-body">
+            Вход выполняется напрямую через Supabase Auth и Discord OAuth (PKCE).
+            Сайт читает только базовые публичные поля вашего профиля Discord (имя,
+            тег и URL аватара) для отображения сессии. Приватные токены и секреты
+            клиента не хранятся во фронтенде; завершить сессию можно в любой момент
+            кнопкой «Выйти».
+          </p>
+        </details>
+      </footer>
+    </div>
+
+    <script src="./config.js"></script>
+    <script type="module" src="./js/main.js"></script>
+  </body>
+</html>
